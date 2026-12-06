@@ -6,7 +6,8 @@
       "Bash(swiftc:*)",
       "Bash(\"app/build/Thermo Log.app/Contents/MacOS/ThermoLog\":*)",
       "Bash(pkill -x ThermoLog)",
-      "Bash(open ~/Applications/\"Thermo Log.app\")",
+      "Bash(open \"app/build/Thermo Log.app\")",
+      "Bash(thermo-log)",
       "Read(~/Library/Application Support/ThermoLog/**)"
     ]
   }

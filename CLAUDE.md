@@ -19,10 +19,16 @@ something is usually done.
 ## Build and check
 
 ```bash
-ARCHS=arm64 ./app/build.sh --no-install   # quick compile check
-./app/build.sh                            # universal build, installs to ~/Applications
-pkill -x ThermoLog; open ~/Applications/"Thermo Log.app"
+ARCHS=arm64 ./app/build.sh --no-install   # compile check / dev build in app/build/
+pkill -x ThermoLog; open "app/build/Thermo Log.app"   # try the dev build
+pkill -x ThermoLog; thermo-log                        # back to the installed app
 ```
+
+The user runs the Homebrew copy (`brew install timu/tap/thermo-log`, formula in
+`../homebrew-tap/Formula/thermo-log.rb`). Don't install to `~/Applications` (plain `./app/build.sh`):
+two copies share one bundle id and confuse Launch at Login. To release, bump `VERSION` in
+`app/build.sh`, tag `vX.Y.Z`, then update the formula's `url` and `sha256`, but only with the user's OK
+to push.
 
 Test modes of the built binary (`app/build/Thermo Log.app/Contents/MacOS/ThermoLog`):
 

@@ -1,0 +1,13 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./app/build.sh:*)",
+      "Bash(ARCHS=arm64 ./app/build.sh:*)",
+      "Bash(swiftc:*)",
+      "Bash(\"app/build/Thermo Log.app/Contents/MacOS/ThermoLog\":*)",
+      "Bash(pkill -x ThermoLog)",
+      "Bash(open ~/Applications/\"Thermo Log.app\")",
+      "Read(~/Library/Application Support/ThermoLog/**)"
+    ]
+  }
+}

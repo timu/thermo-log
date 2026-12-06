@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thermo Log</title>
+<style>
+.viz-root{--da:#257de0;--db:#f47230}
+.viz-root{color-scheme:light;--page:#f9f9f9;--surface-1:#fff;--text-primary:#191919;--text-secondary:#666;
+ --grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);--temp:#e0592a;--hum:#257de0;--wash:rgba(11,11,11,.05)}
+@media (prefers-color-scheme:dark){.viz-root{color-scheme:dark;--page:#0b0b0b;
+ --surface-1:#191919;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#303030;--axis:#474747;
+ --border:rgba(255,255,255,.10);--temp:#f0703f;--hum:#338ced;--wash:rgba(255,255,255,.06)}}
+*{box-sizing:border-box}
+body{margin:0}
+.viz-root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--page);color:var(--text-primary);
+ min-height:100vh;padding:24px;max-width:1080px;margin:0 auto}
+header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--text-secondary);font-size:13px}
+.filters{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:18px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--surface-1)}
+.seg button{font:inherit;font-size:13px;border:0;background:none;color:var(--text-secondary);padding:6px 12px;cursor:pointer}
+.seg button:hover{background:var(--wash)}
+.seg button[aria-pressed=true]{color:var(--text-primary);font-weight:600;background:var(--wash)}
+.btn{font:inherit;font-size:13px;border:1px solid var(--border);background:var(--surface-1);color:var(--text-primary);
+ border-radius:8px;padding:6px 12px;cursor:pointer}
+.btn:hover{background:var(--wash)}
+input.name{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);
+ background:var(--surface-1);color:var(--text-primary);width:180px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.tile,.card{background:var(--surface-1);border:1px solid var(--border);border-radius:12px;padding:14px 16px}
+.tile .k{font-size:12px;color:var(--text-secondary);display:flex;align-items:center;gap:6px}
+.tile .v{font-size:26px;font-weight:600;margin:4px 0 2px;font-variant-numeric:tabular-nums}
+.tile .v small{font-size:14px;font-weight:400;color:var(--text-secondary)}
+.tile .d{font-size:12px;color:var(--text-secondary)}
+.dot{width:7px;height:7px;border-radius:50%;background:#2fb344;display:none}
+.dot.on{display:inline-block;animation:pulse 2s ease-in-out infinite}
+@keyframes pulse{50%{opacity:.3}}
+.card{margin-bottom:16px;position:relative}
+.card h2{font-size:14px;margin:0 0 2px}
+.card .note{font-size:12px;color:var(--text-secondary);margin-bottom:6px}
+.legend{display:flex;gap:16px;font-size:12px;color:var(--text-secondary);margin:0 0 4px;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.sw{width:14px;height:8px;border-radius:2px;display:inline-block}
+svg{display:block;width:100%;height:auto;overflow:visible}
+svg text{font-size:11px;fill:var(--text-secondary);font-variant-numeric:tabular-nums}
+.tip{position:absolute;pointer-events:none;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;
+ padding:8px 10px;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.12);display:none;min-width:150px;z-index:2}
+.tip .l{color:var(--text-secondary)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th{text-align:left;color:var(--text-secondary);font-weight:500;border-bottom:1px solid var(--grid);padding:6px 8px}
+td{border-bottom:1px solid var(--grid);padding:6px 8px}
+td.n,th.n{text-align:right}
+tr.pick{cursor:pointer}tr.pick:hover{background:var(--wash)}
+.empty{color:var(--text-secondary);font-size:13px;padding:24px 0;text-align:center}
+.sync{display:none;align-items:center;gap:12px;background:var(--surface-1);border:1px solid var(--border);border-radius:12px;
+ padding:12px 16px;margin-bottom:16px;font-size:13px}
+.sync.on{display:flex}
+.sync .txt{flex:1;min-width:0}
+.sync .txt b{font-weight:600}
+.sync .txt .l{color:var(--text-secondary);font-size:12px;margin-top:2px}
+.bar{height:4px;border-radius:2px;background:var(--grid);overflow:hidden;margin-top:8px;position:relative}
+.bar i{position:absolute;inset:0 auto 0 0;width:0;background:var(--hum);border-radius:2px;transition:width .3s}
+.bar.ind i{width:30%;animation:slide 1.2s ease-in-out infinite}
+@keyframes slide{from{left:-30%}to{left:100%}}
+.spin{width:16px;height:16px;border-radius:50%;border:2px solid var(--grid);border-top-color:var(--hum);animation:rot .8s linear infinite;flex:none}
+@keyframes rot{to{transform:rotate(360deg)}}
+.sync[data-phase=done] .spin,.sync[data-phase=failed] .spin{display:none}
+.sync .ic{display:none;font-size:16px;flex:none}
+.sync[data-phase=done] .ic.ok{display:block;color:#2fb344}
+.sync[data-phase=failed] .ic.bad{display:block;color:#e5484d}
+.sync[data-phase=done] .bar,.sync[data-phase=failed] .bar{display:none}
+.btn:disabled{opacity:.6;cursor:default}
+.btn .spin{display:inline-block;width:11px;height:11px;border-width:2px;vertical-align:-1px;margin-right:6px}
+.tile.go{cursor:pointer}.tile.go:hover{background:var(--wash)}
+.tile .w{font-size:12px;color:var(--text-primary);margin-top:2px}
+.daybox{display:inline-flex;align-items:center;gap:4px}
+.daybox .btn{padding:6px 9px}
+input[type=date]{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:1px solid var(--border);
+ background:var(--surface-1);color:var(--text-primary)}
+.daybox.on input{border-color:var(--text-primary)}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--text-secondary);cursor:pointer;user-select:none}
+.switch input{appearance:none;-webkit-appearance:none;width:34px;height:20px;border-radius:10px;background:var(--grid);
+ position:relative;cursor:pointer;margin:0;transition:background .2s}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;
+ box-shadow:0 1px 2px rgba(0,0,0,.3);transition:transform .2s}
+.switch input:checked{background:#2fb344}
+.switch input:checked::after{transform:translateX(14px)}
+.cmp-pick{display:flex;gap:16px;flex-wrap:wrap;align-items:center;font-size:13px;margin:8px 0 10px}
+.cmp-pick label{display:inline-flex;align-items:center;gap:8px}
+.cmp-table td.d{font-weight:600}
+.cmp-table .sm{color:var(--text-secondary);font-size:12px}
+.foot{font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.5}
+</style></head>
+<body><div class="viz-root">
+<header>
+ <div><h1 id="title">Thermo Log</h1><div class="sub" id="sub"></div></div>
+ <div class="filters" style="margin:0">
+  <label class="switch" title="Keep the sensor connected while this window is open and update every few seconds. Off: read every few minutes only, which spares the battery."><input type="checkbox" id="live"> Live</label>
+  <button class="btn" id="sync">Sync now</button>
+  <div class="seg" id="unit"><button data-u="C">°C</button><button data-u="F">°F</button></div>
+ </div>
+</header>
+<div class="filters">
+ <div class="seg" id="sensors"></div>
+ <span id="renameBox"></span>
+ <div class="seg" id="range"></div>
+ <span class="daybox" id="daybox"><button class="btn" id="dprev" title="Previous day">‹</button><input type="date" id="day" title="Go to a date"><button class="btn" id="dnext" title="Next day">›</button></span>
+</div>
+<div class="sync" id="sync-box" role="status" aria-live="polite">
+ <span class="spin"></span><span class="ic ok">✓</span><span class="ic bad">!</span>
+ <div class="txt"><div id="sync-msg"></div><div class="l" id="sync-sub"></div><div class="bar" id="sync-bar"><i></i></div></div>
+ <button class="btn" id="sync-retry" style="display:none">Try again</button>
+</div>
+<div id="main"></div>
+<div class="foot">Bands are the sensor's own hourly minimum and maximum, downloaded from its memory (it keeps
+ several months). The line is the readings this Mac took itself. Dew point uses the Magnus formula
+ (Alduchov &amp; Eskridge 1996). Battery is estimated from the coin cell's voltage (3.0 V full, 2.1 V empty).</div>
+</div>
+<script>
+const READINGS = __READINGS__, HISTORY = __HISTORY__, SENSORS = __SENSORS__, SETTINGS = __SETTINGS__;
+const post = m => window.webkit?.messageHandlers?.thermolog?.postMessage(m);
+const RANGES = [["24h", 1], ["7d", 7], ["30d", 30], ["1y", 365], ["All", 0]];
+// The app loads this page without an origin, where localStorage throws: keep the range in memory then.
+const store = {get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+               set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }};
+const ymd = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const dayStart = k => new Date(k + "T00:00:00");
+const addDays = (k, n) => { const d = dayStart(k); d.setDate(d.getDate() + n); return ymd(d); };
+const today = ymd(new Date());
+let state = {sensor: SENSORS[0]?.id, range: store.get("range") || "7d", unit: SETTINGS.unit || "C",
+             day: today, cmpA: addDays(today, -1), cmpB: today, live: SETTINGS.live !== false};
+if (state.range === "day") state.range = "7d";
+let live = {};   // sensor -> latest live event
+const $ = id => document.getElementById(id);
+const parseT = s => new Date(s);   // local time, no zone: interpreted as local
+const toU = c => c == null ? null : state.unit === "F" ? c * 9 / 5 + 32 : c;
+const fT = (c, d = 1) => c == null ? "–" : toU(c).toFixed(d);
+const uLabel = () => state.unit === "F" ? "°F" : "°C";
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+function dewPoint(t, rh) {   // Magnus, Alduchov & Eskridge 1996
+  if (t == null || !rh) return null;
+  const g = Math.log(rh / 100) + 17.625 * t / (243.04 + t);
+  return 243.04 * g / (17.625 - g);
+}
+const batt = v => v == null ? null : Math.max(0, Math.min(100, Math.round((v - 2.1) / 0.9 * 100)));
+function ago(d) {
+  const s = (Date.now() - d) / 1000;
+  return s < 90 ? "just now" : s < 5400 ? Math.round(s / 60) + " min ago" : s < 172800 ? Math.round(s / 3600) + " h ago" : Math.round(s / 86400) + " days ago";
+}
+
+function seg(el, items, cur, onPick) {
+  el.innerHTML = items.map(([k, label]) => `<button data-k="${esc(k)}" aria-pressed="${k === cur}">${esc(label)}</button>`).join("");
+  el.querySelectorAll("button").forEach(b => b.onclick = () => onPick(b.dataset.k));
+}
+
+function controls() {
+  const s = SENSORS.find(x => x.id === state.sensor);
+  $("sensors").style.display = SENSORS.length > 1 ? "" : "none";
+  seg($("sensors"), SENSORS.map(x => [x.id, x.name]), state.sensor, k => { state.sensor = k; render(); });
+  $("renameBox").innerHTML = s ? `<button class="btn" id="ren">Rename “${esc(s.name)}”</button>` : "";
+  if (s) $("ren").onclick = () => {
+    $("renameBox").innerHTML = `<input class="name" id="nm" value="${esc(s.name)}" maxlength="40"> <button class="btn" id="ok">Save</button>`;
+    const save = () => { const v = $("nm").value.trim(); if (v) { s.name = v; post({action: "rename", id: s.id, name: v}); } render(); };
+    $("ok").onclick = save; $("nm").onkeydown = e => { if (e.key === "Enter") save(); if (e.key === "Escape") render(); };
+    $("nm").focus(); $("nm").select();
+  };
+  seg($("range"), RANGES.map(([k]) => [k, k]), state.range, k => { state.range = k; store.set("range", k); render(); });
+  const [first, last] = extent();
+  const day = $("day"), inDay = state.range === "day";
+  $("daybox").classList.toggle("on", inDay);
+  day.value = inDay ? state.day : ""; day.min = first; day.max = last;
+  day.onchange = () => { if (day.value) goDay(day.value); };
+  $("dprev").onclick = () => goDay(addDays(inDay ? state.day : last, inDay ? -1 : 0));
+  $("dnext").onclick = () => goDay(addDays(inDay ? state.day : last, inDay ? 1 : 0));
+  $("dprev").disabled = inDay && state.day <= first; $("dnext").disabled = !inDay || state.day >= last;
+  $("live").checked = state.live;
+  $("live").onchange = () => {
+    state.live = $("live").checked; post({action: "live", on: state.live});
+    if (!state.live) live = {};
+    render();
+  };
+  $("unit").querySelectorAll("button").forEach(b => {
+    b.setAttribute("aria-pressed", b.dataset.u === state.unit);
+    b.onclick = () => { state.unit = b.dataset.u; post({action: "unit", unit: state.unit}); render(); };
+  });
+  $("sync").onclick = startSync;
+  $("title").textContent = s ? s.name : "Thermo Log";
+  $("sub").textContent = s ? (s.last_sync ? "History synced " + ago(parseT(s.last_sync)) : "History not synced yet")
+    : "Looking for your LYWSD03MMC… keep it near the Mac.";
+}
+
+// First and last day (YYYY-MM-DD) with any data for the selected sensor.
+function extent() {
+  let a = null, b = null;
+  for (const x of HISTORY.concat(READINGS)) if (x.s === state.sensor) { const k = x.t.slice(0, 10); if (!a || k < a) a = k; if (!b || k > b) b = k; }
+  return [a || today, b && b > today ? b : today];
+}
+function goDay(k) { state.range = "day"; state.day = k; render(); }
+
+// Readings and history of the selected sensor between two times (ms). History rows are stamped at
+// the end of their hour, so a row belongs to the day its hour ends in.
+function slice(from, to) {
+  const rd = READINGS.filter(r => r.s === state.sensor && r.temp != null).map(r => ({...r, d: parseT(r.t)})).filter(r => +r.d >= from && +r.d < to);
+  const hs = HISTORY.filter(h => h.s === state.sensor && h.tmin != null).map(h => ({...h, d: parseT(h.t)})).filter(h => +h.d >= from && +h.d < to);
+  hs.sort((a, b) => a.d - b.d); rd.sort((a, b) => a.d - b.d);
+  return {rd, hs};
+}
+
+function data() {
+  if (state.range === "day") {
+    const from = +dayStart(state.day), to = +dayStart(addDays(state.day, 1));
+    const {rd, hs} = slice(from, to);
+    return {rd, hs, hsRaw: hs, from, to, days: 1};
+  }
+  const days = RANGES.find(r => r[0] === state.range)[1];
+  const from = days ? Date.now() - days * 864e5 : 0;
+  let {rd, hs} = slice(from, Infinity);
+  const hsRaw = hs;
+  // long ranges: one band step per day
+  if (!days || days > 30) {
+    const by = {};
+    for (const h of hs) {
+      const k = h.t.slice(0, 10), b = by[k] ||= {t: k, d: new Date(k + "T12:00:00"), tmin: 1e9, tmax: -1e9, hmin: 1e9, hmax: -1e9};
+      b.tmin = Math.min(b.tmin, h.tmin); b.tmax = Math.max(b.tmax, h.tmax); b.hmin = Math.min(b.hmin, h.hmin); b.hmax = Math.max(b.hmax, h.hmax);
+    }
+    hs = Object.values(by).sort((a, b) => a.d - b.d);
+  }
+  return {rd, hs, hsRaw, from, to: 0, days};
+}
+
+// Lowest or highest value and when it happened: from the hourly history (somewhere in that hour)
+// or from this Mac's readings (an exact time). Ties go to the most recent.
+function extreme(hsRaw, rd, hk, rk, low) {
+  let best = null;
+  const better = v => best == null || (low ? v <= best.v : v >= best.v);
+  for (const h of hsRaw) if (h[hk] != null && better(h[hk])) best = {v: h[hk], d: h.d, hour: true};
+  for (const r of rd) if (r[rk] != null && better(r[rk])) best = {v: r[rk], d: r.d, hour: false};
+  return best;
+}
+function when(x) {
+  if (!x) return "";
+  const t = d => d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"});
+  const day = x.d.toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
+  return x.hour ? `${day}, ${t(new Date(x.d - 3600e3))}–${t(x.d)}` : `${day}, ${t(x.d)}`;
+}
+const rangeName = () => state.range === "day" ? dayStart(state.day).toLocaleDateString([], {weekday: "long", month: "long", day: "numeric"})
+  : {"24h": "last 24 hours", "7d": "last 7 days", "30d": "last 30 days", "1y": "last year", "All": "all time"}[state.range];
+
+function tiles(rd, hs, hsRaw) {
+  const L = state.range === "day" && state.day !== today ? null : live[state.sensor], last = rd[rd.length - 1];
+  const cur = L ? {temp: L.temp, hum: L.hum, v: L.v, d: parseT(L.t)} : last;
+  const hums = hs.flatMap(h => [h.hmin, h.hmax]).concat(rd.map(r => r.hum)).filter(x => x != null);
+  const mm = a => a.length ? [Math.min(...a), Math.max(...a)] : [null, null];
+  const [hl, hh] = mm(hums);
+  const dp = cur && dewPoint(cur.temp, cur.hum), b = cur && batt(cur.v);
+  const seen = cur ? (L ? "live" : ago(cur.d)) : "no reading yet";
+  const pastDay = state.range === "day" && state.day !== today;   // "now" tiles mean nothing for a past day
+  return `<div class="tiles" ${pastDay ? 'style="display:none"' : ""}>
+   <div class="tile"><div class="k">Temperature <span class="dot ${L ? "on" : ""}"></span></div><div class="v">${cur ? fT(cur.temp) : "–"} <small>${uLabel()}</small></div><div class="d">${seen}</div></div>
+   <div class="tile"><div class="k">Humidity</div><div class="v">${cur?.hum ?? "–"} <small>%</small></div><div class="d">${cur ? comfort(cur.hum) : ""}</div></div>
+   <div class="tile"><div class="k">Dew point</div><div class="v">${fT(dp)} <small>${uLabel()}</small></div><div class="d">condensation below this</div></div>
+   <div class="tile"><div class="k">Battery</div><div class="v">${b ?? "–"} <small>%</small></div><div class="d">${cur?.v ? cur.v.toFixed(2) + " V" : ""}</div></div>
+  </div><div class="tiles">
+   ${["low", "high"].map(w => { const x = extreme(hsRaw, rd, w === "low" ? "tmin" : "tmax", "temp", w === "low");
+     return `<div class="tile ${x ? "go" : ""}" ${x ? `data-day="${ymd(x.d)}" title="Show this day"` : ""}><div class="k">${w === "low" ? "Lowest" : "Highest"} temperature</div>
+      <div class="v">${fT(x?.v)} <small>${uLabel()}</small></div><div class="w">${when(x)}</div><div class="d">${esc(rangeName())}</div></div>`; }).join("")}
+   <div class="tile"><div class="k">Humidity range</div><div class="v">${hl ?? "–"}–${hh ?? "–"} <small>%</small></div><div class="d">${esc(rangeName())}</div></div>
+  </div>`;
+}
+const comfort = h => h < 30 ? "dry" : h <= 60 ? "comfortable" : h <= 70 ? "humid" : "very humid (mould risk)";
+
+// One chart: a min/max band from the sensor's history plus a line of this Mac's readings.
+function chart(id, title, note, hs, rd, lo, hi, line, fmt, unit, color, x0, x1) {
+  const W = Math.max(320, ($("main").clientWidth || 1000) - 34), H = 220, m = {l: 40, r: 10, t: 10, b: 24};
+  const pts = hs.flatMap(h => [h[lo], h[hi]]).concat(rd.map(r => r[line])).filter(v => v != null).map(v => +fmt(v));
+  const times = hs.map(h => +h.d).concat(rd.map(r => +r.d));
+  if (!times.length) return `<div class="card"><h2>${title}</h2><div class="empty">No data ${state.range === "day" ? "for this day" : "in this range yet"}.</div></div>`;
+  let ta = x0 || Math.min(...times), tb = x1 || Math.max(...times, Date.now());
+  if (tb - ta < 3600e3) ta = tb - 3600e3;
+  let ya = Math.min(...pts), yb = Math.max(...pts); const pad = Math.max(0.5, (yb - ya) * 0.1); ya -= pad; yb += pad;
+  const X = t => m.l + (t - ta) / (tb - ta) * (W - m.l - m.r), Y = v => m.t + (1 - (v - ya) / (yb - ya)) * (H - m.t - m.b);
+  // y ticks
+  const step = [0.5, 1, 2, 5, 10, 20].find(s => (yb - ya) / s <= 6) || 50;
+  let g = "";
+  for (let v = Math.ceil(ya / step) * step; v <= yb; v += step)
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${+v.toFixed(1)}</text>`;
+  // x ticks
+  const span = tb - ta, short = span <= 2 * 864e5;
+  const xs = short ? 3 * 3600e3 : span <= 10 * 864e5 ? 864e5 : span <= 62 * 864e5 ? 7 * 864e5 : 30 * 864e5;
+  const first = new Date(ta); first.setMinutes(0, 0, 0); if (!short) first.setHours(0);
+  for (let t = +first; t <= tb; t += xs) {
+    if (t < ta) continue;
+    const d = new Date(t), lab = short ? d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : d.toLocaleDateString([], {month: "short", day: "numeric"});
+    g += `<line x1="${X(t)}" x2="${X(t)}" y1="${H - m.b}" y2="${H - m.b + 4}" stroke="var(--axis)"/><text x="${X(t)}" y="${H - 6}" text-anchor="middle">${lab}</text>`;
+  }
+  // band, broken at gaps longer than a few steps
+  const stepMs = hs.length > 1 ? Math.min(...hs.slice(1).map((h, i) => h.d - hs[i].d)) : 3600e3;
+  let band = "", run = [];
+  const flush = () => {
+    if (!run.length) return;
+    if (run.length === 1) run = [{...run[0], d: new Date(+run[0].d - stepMs / 2)}, {...run[0], d: new Date(+run[0].d + stepMs / 2)}];
+    const top = run.map(h => `${X(+h.d)},${Y(fmt(h[hi]))}`), bot = run.slice().reverse().map(h => `${X(+h.d)},${Y(fmt(h[lo]))}`);
+    band += `<polygon points="${top.concat(bot).join(" ")}" fill="${color}" fill-opacity=".22" stroke="${color}" stroke-opacity=".45" stroke-width="1"/>`;
+    run = [];
+  };
+  hs.forEach((h, i) => { if (i && h.d - hs[i - 1].d > stepMs * 3) flush(); run.push(h); }); flush();
+  // line of readings, broken at gaps
+  let path = "";
+  rd.forEach((r, i) => {
+    if (r[line] == null) return;
+    const gap = i === 0 || r.d - rd[i - 1].d > Math.max(45, (SETTINGS.interval || 10) * 2.5) * 60e3;
+    path += `${gap ? "M" : "L"}${X(+r.d).toFixed(1)},${Y(fmt(r[line])).toFixed(1)}`;
+  });
+  const dots = rd.length && rd.length < 60 ? rd.map(r => `<circle cx="${X(+r.d)}" cy="${Y(fmt(r[line]))}" r="2" fill="${color}"/>`).join("") : "";
+  return `<div class="card" id="${id}"><h2>${title}</h2><div class="note">${note}</div>
+   <div class="legend"><span><i class="sw" style="background:${color};opacity:.35"></i>sensor min–max</span><span><i class="sw" style="background:${color};height:2px"></i>readings</span></div>
+   <svg viewBox="0 0 ${W} ${H}" data-ta="${ta}" data-tb="${tb}" data-l="${m.l}" data-r="${W - m.r}">${g}${band}
+    <path d="${path}" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"/>${dots}
+    <line class="cur" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" visibility="hidden"/></svg>
+   <div class="tip"></div></div>`;
+}
+
+function hover(id, hs, rd, lo, hi, line, f, unit) {
+  const card = $(id); if (!card) return;
+  const svg = card.querySelector("svg"), tip = card.querySelector(".tip"), cur = svg.querySelector(".cur");
+  const ta = +svg.dataset.ta, tb = +svg.dataset.tb, l = +svg.dataset.l, r = +svg.dataset.r;
+  svg.onmousemove = e => {
+    const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * svg.viewBox.baseVal.width;
+    const t = ta + (vx - l) / (r - l) * (tb - ta);
+    const near = a => a.reduce((b, x) => !b || Math.abs(x.d - t) < Math.abs(b.d - t) ? x : b, null);
+    const h = near(hs), q = near(rd);
+    const hOk = h && Math.abs(h.d - t) < 2 * 864e5, qOk = q && Math.abs(q.d - t) < 3 * 3600e3;
+    if (!hOk && !qOk) { tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); return; }
+    const p = (qOk && (!hOk || Math.abs(q.d - t) < Math.abs(h.d - t))) ? q : h;
+    const x = l + (p.d - ta) / (tb - ta) * (r - l);
+    cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("visibility", "visible");
+    const ds = p.t.length === 10 ? p.d.toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"})
+      : p.d.toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+    tip.innerHTML = `<div class="l">${ds}</div>` + (p === h ? `<div>min <b>${f(h[lo])}</b> · max <b>${f(h[hi])}</b> ${unit}</div><div class="l">${p.t.length === 10 ? "whole day" : "hour ending"}</div>`
+      : `<div><b>${f(q[line])}</b> ${unit}</div><div class="l">reading</div>`);
+    tip.style.display = "block";
+    const cb = card.getBoundingClientRect(), px = x / svg.viewBox.baseVal.width * box.width + box.left - cb.left;
+    tip.style.left = (px + 180 > cb.width ? px - 172 : px + 12) + "px"; tip.style.top = (box.top - cb.top + 10) + "px";
+  };
+  svg.onmouseleave = () => { tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
+}
+
+// ---- Compare two days ----
+function dayData(k) {
+  const m = +dayStart(k), {rd, hs} = slice(m, +dayStart(addDays(k, 1)));
+  const o = x => ({...x, o: x.d - m});   // offset from that day's midnight
+  return {k, hs: hs.map(o), rd: rd.map(o)};
+}
+function stats(D) {
+  const tl = extreme(D.hs, D.rd, "tmin", "temp", true), th = extreme(D.hs, D.rd, "tmax", "temp", false);
+  const hl = extreme(D.hs, D.rd, "hmin", "hum", true), hh = extreme(D.hs, D.rd, "hmax", "hum", false);
+  const avg = (hk1, hk2, rk) => D.hs.length ? D.hs.reduce((a, h) => a + (h[hk1] + h[hk2]) / 2, 0) / D.hs.length
+    : D.rd.length ? D.rd.reduce((a, r) => a + r[rk], 0) / D.rd.length : null;
+  return {tl, th, hl, hh, ta: avg("tmin", "tmax", "temp"), ha: avg("hmin", "hmax", "hum")};
+}
+function cmpChart(id, title, A, B, lo, hi, line, fmt, unit) {
+  const W = Math.max(320, ($("main").clientWidth || 1000) - 34), H = 200, m = {l: 40, r: 10, t: 10, b: 24};
+  const pts = [A, B].flatMap(D => D.hs.flatMap(h => [h[lo], h[hi]]).concat(D.rd.map(r => r[line]))).filter(v => v != null).map(fmt);
+  if (!pts.length) return `<div class="card"><h2>${title}</h2><div class="empty">No data for these days.</div></div>`;
+  let ya = Math.min(...pts), yb = Math.max(...pts); const pad = Math.max(0.5, (yb - ya) * 0.1); ya -= pad; yb += pad;
+  const X = o => m.l + o / 864e5 * (W - m.l - m.r), Y = v => m.t + (1 - (v - ya) / (yb - ya)) * (H - m.t - m.b);
+  const step = [0.5, 1, 2, 5, 10, 20].find(s => (yb - ya) / s <= 6) || 50;
+  let g = "";
+  for (let v = Math.ceil(ya / step) * step; v <= yb; v += step)
+    g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${+v.toFixed(1)}</text>`;
+  for (let hr = 0; hr <= 24; hr += 3)
+    g += `<line x1="${X(hr * 3600e3)}" x2="${X(hr * 3600e3)}" y1="${H - m.b}" y2="${H - m.b + 4}" stroke="var(--axis)"/><text x="${X(hr * 3600e3)}" y="${H - 6}" text-anchor="middle">${String(hr).padStart(2, "0")}:00</text>`;
+  const series = (D, color) => {
+    let out = "";
+    if (D.hs.length) {
+      const top = D.hs.map(h => `${X(h.o)},${Y(fmt(h[hi]))}`), bot = D.hs.slice().reverse().map(h => `${X(h.o)},${Y(fmt(h[lo]))}`);
+      out += `<polygon points="${top.concat(bot).join(" ")}" fill="${color}" fill-opacity=".18" stroke="none"/>`;
+      out += `<path d="${D.hs.map((h, i) => `${i ? "L" : "M"}${X(h.o).toFixed(1)},${Y((fmt(h[lo]) + fmt(h[hi])) / 2).toFixed(1)}`).join("")}" fill="none" stroke="${color}" stroke-width="2" stroke-dasharray="4 3"/>`;
+    }
+    if (D.rd.length) out += `<path d="${D.rd.map((r, i) => `${i && r.o - D.rd[i - 1].o < 45 * 60e3 ? "L" : "M"}${X(r.o).toFixed(1)},${Y(fmt(r[line])).toFixed(1)}`).join("")}" fill="none" stroke="${color}" stroke-width="2"/>`;
+    return out;
+  };
+  return `<div class="card" id="${id}"><h2>${title}</h2>
+   <svg viewBox="0 0 ${W} ${H}" data-l="${m.l}" data-r="${W - m.r}">${g}${series(A, "var(--da)")}${series(B, "var(--db)")}
+    <line class="cur" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" visibility="hidden"/></svg><div class="tip"></div></div>`;
+}
+function cmpHover(id, A, B, lo, hi, line, f, unit) {
+  const card = $(id); if (!card) return;
+  const svg = card.querySelector("svg"), tip = card.querySelector(".tip"), cur = svg.querySelector(".cur");
+  if (!svg || !cur) return;
+  const l = +svg.dataset.l, r = +svg.dataset.r;
+  const at = (D, o) => {
+    const near = a => a.reduce((b, x) => !b || Math.abs(x.o - o) < Math.abs(b.o - o) ? x : b, null);
+    const q = near(D.rd), h = near(D.hs.map(x => ({...x, o: x.o - 1800e3})));   // middle of the record's hour
+    if (q && Math.abs(q.o - o) < 20 * 60e3) return `<b>${f(q[line])}</b> ${unit}`;
+    if (h && Math.abs(h.o - o) <= 1800e3) return `<b>${f(h[lo])}–${f(h[hi])}</b> ${unit}`;
+    return "–";
+  };
+  svg.onmousemove = e => {
+    const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * svg.viewBox.baseVal.width;
+    const o = Math.max(0, Math.min(864e5, (vx - l) / (r - l) * 864e5));
+    const x = l + o / 864e5 * (r - l);
+    cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("visibility", "visible");
+    const hm = `${String(Math.floor(o / 3600e3)).padStart(2, "0")}:${String(Math.floor(o % 3600e3 / 60e3)).padStart(2, "0")}`;
+    tip.innerHTML = `<div class="l">${hm}</div><div><i class="sw" style="background:var(--da)"></i> ${at(A, o)}</div><div><i class="sw" style="background:var(--db)"></i> ${at(B, o)}</div>`;
+    tip.style.display = "block";
+    const cb = card.getBoundingClientRect(), px = x / svg.viewBox.baseVal.width * box.width + box.left - cb.left;
+    tip.style.left = (px + 180 > cb.width ? px - 172 : px + 12) + "px"; tip.style.top = (box.top - cb.top + 10) + "px";
+  };
+  svg.onmouseleave = () => { tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
+}
+let cmpCache = null;
+function compare() {
+  const A = dayData(state.cmpA), B = dayData(state.cmpB), sa = stats(A), sb = stats(B);
+  cmpCache = {A, B};
+  const [first, last] = extent();
+  const dl = k => dayStart(k).toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"});
+  const t = d => d ? d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : "";
+  const tm = x => x ? `<div class="sm">${x.hour ? t(new Date(x.d - 3600e3)) + "–" : ""}${t(x.d)}</div>` : "";
+  const diff = (a, b, temp) => {
+    if (a == null || b == null) return "–";
+    const d = temp ? toU(b) - toU(a) : b - a;
+    return (d > 0 ? "+" : d < 0 ? "−" : "±") + Math.abs(d).toFixed(temp ? 1 : 0) + (temp ? " " + uLabel() : " %");
+  };
+  const row = (label, xa, xb, temp, isAvg) => {
+    const va = isAvg ? xa : xa?.v, vb = isAvg ? xb : xb?.v;
+    const f = v => v == null ? "–" : temp ? fT(v) + " " + uLabel() : Math.round(v) + " %";
+    return `<tr><td>${label}</td><td class="n">${f(va)}${isAvg ? "" : tm(xa)}</td><td class="n">${f(vb)}${isAvg ? "" : tm(xb)}</td><td class="n d">${diff(va, vb, temp)}</td></tr>`;
+  };
+  return `<div class="card" id="cmp"><h2>Compare two days</h2>
+   <div class="cmp-pick">
+    <label><i class="sw" style="background:var(--da)"></i><input type="date" id="cmpA" value="${state.cmpA}" min="${first}" max="${last}"></label>
+    <label><i class="sw" style="background:var(--db)"></i><input type="date" id="cmpB" value="${state.cmpB}" min="${first}" max="${last}"></label>
+    <span class="sub">Solid line: this Mac's readings. Dashed line and band: the sensor's hourly min–max.</span>
+   </div>
+   <table class="cmp-table"><tr><th></th><th class="n">${dl(state.cmpA)}</th><th class="n">${dl(state.cmpB)}</th><th class="n">Difference</th></tr>
+    ${row("Lowest temperature", sa.tl, sb.tl, true)}${row("Highest temperature", sa.th, sb.th, true)}${row("Average temperature", sa.ta, sb.ta, true, true)}
+    ${row("Lowest humidity", sa.hl, sb.hl, false)}${row("Highest humidity", sa.hh, sb.hh, false)}${row("Average humidity", sa.ha, sb.ha, false, true)}
+   </table></div>`
+   + cmpChart("cmpT", "Temperature, by time of day", A, B, "tmin", "tmax", "temp", v => +toU(v).toFixed(1), uLabel())
+   + cmpChart("cmpH", "Humidity, by time of day", A, B, "hmin", "hmax", "hum", v => v, "%");
+}
+function wireCompare() {
+  for (const k of ["cmpA", "cmpB"]) { const el = $(k); if (el) el.onchange = () => { if (el.value) { state[k] = el.value; render(); $("cmp").scrollIntoView(); } }; }
+  if (!cmpCache) return;
+  cmpHover("cmpT", cmpCache.A, cmpCache.B, "tmin", "tmax", "temp", v => fT(v), uLabel());
+  cmpHover("cmpH", cmpCache.A, cmpCache.B, "hmin", "hmax", "hum", v => v, "%");
+}
+
+function daily(hs0) {
+  const by = {};
+  for (const h of HISTORY.filter(h => h.s === state.sensor && h.tmin != null)) {
+    const k = h.t.slice(0, 10), b = by[k] ||= {tmin: 1e9, tmax: -1e9, hmin: 1e9, hmax: -1e9, n: 0};
+    b.tmin = Math.min(b.tmin, h.tmin); b.tmax = Math.max(b.tmax, h.tmax); b.hmin = Math.min(b.hmin, h.hmin); b.hmax = Math.max(b.hmax, h.hmax); b.n++;
+  }
+  const keys = Object.keys(by).sort().reverse().slice(0, 21);
+  if (!keys.length) return "";
+  return `<div class="card"><h2>Daily summary</h2><div class="note">From the sensor's hourly history, newest first.</div><table>
+   <tr><th>Day</th><th class="n">Temp min</th><th class="n">Temp max</th><th class="n">Humidity min</th><th class="n">Humidity max</th><th class="n">Hours</th></tr>
+   ${keys.map(k => { const b = by[k]; return `<tr class="pick" data-day="${k}" title="Show this day"><td>${new Date(k + "T12:00:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"})}</td>
+    <td class="n">${fT(b.tmin)} ${uLabel()}</td><td class="n">${fT(b.tmax)} ${uLabel()}</td><td class="n">${b.hmin} %</td><td class="n">${b.hmax} %</td><td class="n">${b.n}</td></tr>`; }).join("")}
+  </table></div>`;
+}
+
+function render() {
+  controls();
+  if (!state.sensor) {
+    $("main").innerHTML = `<div class="card"><div class="empty">No sensor yet. Thermo Log adopts the first LYWSD03MMC it finds nearby;
+      bring it close to the Mac. More sensors can be added from the menu bar: Sensors.</div></div>`;
+    return;
+  }
+  const {rd, hs, hsRaw, from, to, days} = data();
+  const L = state.range === "day" && state.day !== today ? null : live[state.sensor];
+  const rd2 = L && (!rd.length || parseT(L.t) - rd[rd.length - 1].d > 5e3) ? rd.concat([{...L, d: parseT(L.t)}]) : rd;
+  const fTemp = v => +toU(v).toFixed(1), fHum = v => v;
+  $("main").innerHTML = tiles(rd, hs, hsRaw)
+    + chart("ct", "Temperature", uLabel(), hs, rd2, "tmin", "tmax", "temp", fTemp, uLabel(), "var(--temp)", days ? from : 0, to)
+    + chart("ch", "Humidity", "% relative humidity", hs, rd2, "hmin", "hmax", "hum", fHum, "%", "var(--hum)", days ? from : 0, to)
+    + compare()
+    + daily();
+  hover("ct", hs, rd2, "tmin", "tmax", "temp", v => fT(v), uLabel());
+  hover("ch", hs, rd2, "hmin", "hmax", "hum", v => v, "%");
+  document.querySelectorAll(".tile.go, tr.pick").forEach(t => t.onclick = () => { goDay(t.dataset.day); scrollTo(0, 0); });
+  wireCompare();
+}
+
+// Called by the app
+window.thermoLive = ev => {
+  if (state.live) live[ev.s] = ev;
+  const r = READINGS.filter(x => x.s === ev.s), last = r[r.length - 1];
+  if (!last || parseT(ev.t) - parseT(last.t) >= 55e3) READINGS.push({t: ev.t, s: ev.s, temp: ev.temp, hum: ev.hum, v: ev.v});
+  // don't redraw under an open date picker or the rename field
+  if (ev.s === state.sensor && !(document.activeElement?.tagName === "INPUT" && document.activeElement.type !== "checkbox")) render();
+};
+// History sync progress, one entry per sensor
+const syncs = {};
+function startSync() {
+  if (!window.webkit?.messageHandlers?.thermolog) return;
+  for (const s of SENSORS) syncs[s.id] = {phase: "connecting", name: s.name};
+  showSync();
+  post({action: "sync"});
+}
+window.thermoSync = ev => {
+  if (!ev.s) { showSync(ev); return; }   // app-wide message (e.g. no sensor)
+  if (ev.phase === "idle") delete syncs[ev.s]; else syncs[ev.s] = ev;
+  if (ev.last_sync) { const s = SENSORS.find(x => x.id === ev.s); if (s) { s.last_sync = ev.last_sync; controls(); } }
+  showSync();
+};
+function showSync(single) {
+  const list = single ? [single] : Object.values(syncs);
+  const box = $("sync-box"), busy = list.some(e => ["connecting", "clock", "downloading"].includes(e.phase));
+  const btn = $("sync");
+  btn.disabled = busy;
+  btn.innerHTML = busy ? '<span class="spin"></span>Syncing…' : "Sync now";
+  if (!list.length) { box.classList.remove("on"); return; }
+  // show the sensor that is furthest from done
+  const order = {failed: 0, connecting: 1, clock: 2, downloading: 3, done: 4};
+  const e = list.slice().sort((a, b) => (order[a.phase] ?? 9) - (order[b.phase] ?? 9))[0];
+  const who = SENSORS.length > 1 && e.name ? esc(e.name) + ": " : "";
+  const bar = $("sync-bar"), fill = bar.querySelector("i");
+  let msg = "", sub = "";
+  bar.classList.toggle("ind", e.phase !== "downloading" || e.pct == null);
+  fill.style.width = e.phase === "downloading" && e.pct != null ? e.pct + "%" : "";
+  switch (e.phase) {
+    case "connecting": msg = "Connecting to the sensor…"; sub = "Keep it within a few metres of the Mac."; break;
+    case "clock": msg = "Starting the history download…"; break;
+    case "downloading":
+      msg = e.n ? `Downloading history… <b>${e.pct != null ? e.pct + " %" : ""}</b>` : "Waiting for the sensor's history…";
+      if (e.n) sub = `${e.n.toLocaleString()} hour${e.n === 1 ? "" : "s"} received` + (e.upto ? ", up to " + parseT(e.upto).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : "")
+        + (e.pct != null && e.pct < 90 ? ". A first download can take several minutes." : "");
+      break;
+    case "done": msg = e.added ? `<b>Added ${e.added.toLocaleString()} hour${e.added === 1 ? "" : "s"} of history</b>` : "<b>History is up to date</b>";
+      sub = e.added ? "" : "The sensor adds a record at the end of each hour."; break;
+    case "failed": msg = `<b>${esc(e.msg || "Sync failed")}</b>`; break;
+  }
+  box.dataset.phase = e.phase;
+  $("sync-msg").innerHTML = who + msg; $("sync-sub").textContent = sub;
+  $("sync-retry").style.display = e.phase === "failed" ? "" : "none";
+  $("sync-retry").onclick = startSync;
+  box.classList.add("on");
+}
+let resizeT; window.onresize = () => { clearTimeout(resizeT); resizeT = setTimeout(render, 150); };
+render();
+</script>
+</body></html>

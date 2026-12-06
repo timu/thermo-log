@@ -35,16 +35,37 @@ No account, no cloud, no pairing, no custom firmware.
 The app icon is drawn by `tools/make_icon.swift` (`swift tools/make_icon.swift` rewrites
 `app/AppIcon.icns` and `docs/icon.png`).
 
-## Build
+## Requirements
 
-Needs macOS 14 or later and the Xcode Command Line Tools (`xcode-select --install`).
+- macOS 14 (Sonoma) or later, on Apple silicon or Intel, with Bluetooth.
+- The Xcode Command Line Tools to build it: `xcode-select --install`.
+
+## Install
+
+With [Homebrew](https://brew.sh):
 
 ```bash
+brew install timu/tap/thermo-log
+thermo-log
+```
+
+If Homebrew says the tap isn't trusted, run `brew trust --tap timu/tap` and install again.
+
+Homebrew downloads the source and compiles the app on your Mac (about a minute), so macOS opens it
+without security warnings. `thermo-log` starts the app; allow Bluetooth when macOS asks, then turn
+on **Launch at Login** in its menu. Update with `brew upgrade thermo-log`.
+
+Or build it yourself:
+
+```bash
+git clone https://github.com/timu/thermo-log.git
+cd thermo-log
 ./app/build.sh
 open ~/Applications/"Thermo Log.app"
 ```
 
-Allow Bluetooth when macOS asks. Turn on **Launch at Login** in the menu.
+`build.sh` compiles one app for both Apple silicon and Intel, signs it for your Mac only (ad hoc),
+and installs it to `~/Applications`.
 
 ## Data
 

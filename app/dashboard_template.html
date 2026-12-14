@@ -107,6 +107,7 @@ input[type=date]{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;b
  .card{padding:12px}
  input,select{font-size:16px!important}   /* smaller text makes iOS zoom in on focus */
  th,td{padding:6px 5px}
+ .hp-form input.name,.hp-form .btn{width:100%}
 }
 </style></head>
 <body><div class="viz-root">
@@ -511,7 +512,7 @@ function heatSetup() {
    <ol class="hp-steps">
     <li>Go to <b>developer.cloud.daikineurope.com</b>, sign in with your Daikin (Onecta) account and create an app.</li>
     <li>Give it this redirect URI: <code>${esc(heat.redirect)}</code>. Nothing is hosted there: the sign-in window stops before it gets there.</li>
-    <li>Paste the app's client ID and secret below, then sign in in the window that opens.</li>
+    <li>Paste the app's client ID and secret below, then sign in on the Daikin page that opens.</li>
    </ol>
    <div class="hp-form">
     <input class="name" id="hpId" placeholder="Client ID" value="${esc(heat.client_id)}" autocomplete="off">
@@ -554,7 +555,7 @@ function heatCard() {
      ${rows.some(r => r.tank != null) ? "" : "<!--"}<div class="tile"><div class="k">Hot water</div><div class="v">${fC(cur?.tank)} <small>${uLabel()}</small></div><div class="d">${cur?.tank_setpoint != null ? "setpoint " + fC(cur.tank_setpoint) + " " + uLabel() : ""}${cur?.tank_on === "off" ? " · off" : ""}</div></div>${rows.some(r => r.tank != null) ? "" : "-->"}
      <div class="tile"><div class="k">Energy today</div><div class="v">${eToday ?? "–"} <small>kWh</small></div><div class="d">electricity, so far</div></div>
     </div>${heat.error ? `<div class="hp-err">${esc(heat.error)}</div>` : ""}${cur?.error === "yes" ? `<div class="hp-err">The heat pump reports an error. Check the Onecta app.</div>` : ""}</div>`
-   + lineChart("hpT", "Room, outdoor and water temperatures", uLabel() + ". The heat pump's values are read every 15 minutes while this " + HOST + " is awake.", series, ta, tb)
+   + lineChart("hpT", "Room, outdoor and water temperatures", uLabel() + ". The heat pump's values are read every 15 minutes " + (HOST === "Mac" ? "while this Mac is awake." : "while the app is open."), series, ta, tb)
    + energy()
    + monthly();
 }
@@ -576,7 +577,9 @@ function lineChart(id, title, note, series, ta, tb) {
       if (p.v == null) { prev = null; continue; }
       d += `${!prev || p.d - prev > 3 * 3600e3 ? "M" : "L"}${X(+p.d).toFixed(1)},${Y(toU(p.v)).toFixed(1)}`; prev = p.d;
     }
-    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round"/>`;
+    const pts = s.pts.filter(p => p.v != null && +p.d >= ta);   // few points: show them, a lone point draws no line
+    const dots = pts.length < 60 ? pts.map(p => `<circle cx="${X(+p.d).toFixed(1)}" cy="${Y(toU(p.v)).toFixed(1)}" r="2.5" fill="${s.color}"/>`).join("") : "";
+    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round"/>${dots}`;
   }).join("");
   return `<div class="card" id="${id}"><h2>${title}</h2><div class="note">${note}</div>${legend}
    <svg viewBox="0 0 ${W} ${H}" data-ta="${ta}" data-tb="${tb}" data-l="${m.l}" data-r="${W - m.r}">${g}${lines}

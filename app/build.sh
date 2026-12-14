@@ -5,7 +5,7 @@
 #   ./app/build.sh --no-install  only build app/build/Thermo Log.app
 #   ARCHS=arm64 ./app/build.sh   build for one architecture only
 set -euo pipefail
-VERSION=1.1.0
+VERSION=1.1.1
 ARCHS=(${=ARCHS:-arm64 x86_64})
 cd "$(dirname "$0")"
 APP="build/Thermo Log.app"

@@ -30,6 +30,9 @@ No account, no cloud, no pairing, no custom firmware.
   app then reads on its normal schedule.
 - **Several sensors.** The first one in range is adopted. Add or remove others under
   **Sensors** in the menu, and rename them in the dashboard.
+- **Daikin heat pump (Mac).** Optional, read-only. Sign in with a Daikin developer app and the dashboard
+  adds the heat pump's outdoor, leaving water and hot water temperatures, its setpoint, and the electricity
+  it used per day and per month (two winters back from the first sign-in), next to the room temperature, with kWh per degree of indoor–outdoor difference. See below.
 - °C or °F.
 
 The app icon is drawn by `tools/make_icon.swift` (`swift tools/make_icon.swift` rewrites
@@ -75,7 +78,26 @@ Everything is in `~/Library/Application Support/ThermoLog` (**Open Data Folder**
 |---|---|
 | `readings.csv` | `time, sensor, temp, humidity, voltage`: the readings this Mac took |
 | `history.csv` | `time, sensor, idx, min_temp, min_hum, max_temp, max_hum`: the sensor's hourly records; `time` is the end of the hour on the sensor's own clock, so it may be e.g. 14:34 rather than 15:00 |
-| `config.json` | sensor names, reading interval, unit |
+| `config.json` | sensor names, reading interval, unit, Daikin sign-in (private to your user: it holds a secret) |
+| `heatpump.csv` | `time, on, mode, outdoor, leaving_water, room, room_setpoint, lw_offset, lw_setpoint, tank, tank_on, tank_setpoint, control_mode, error`: one row per heat pump read |
+| `heatpump_daily.csv` | `date, heating_kwh, cooling_kwh, dhw_kwh`: electricity per day |
+| `heatpump_monthly.csv` | `month, heating_kwh, cooling_kwh, dhw_kwh`: electricity per month; the first read brings the last two years |
+| `heatpump_energy.csv` | `time, heating_kwh, cooling_kwh, dhw_kwh`: electricity per two hours, from `time` |
+| `heatpump_last.json` | Daikin's last reply, for reference |
+
+## Daikin heat pump
+
+For Daikin heat pumps with a WLAN gateway that works with the Onecta app (e.g. an Altherma with a
+BRP069A78). The gateway has no local interface, so the Mac reads the heat pump from Daikin's cloud.
+
+1. At [developer.cloud.daikineurope.com](https://developer.cloud.daikineurope.com), sign in with your
+   Onecta account and create an app with the redirect URI shown in the dashboard's **Heat pump** card
+   (`https://timu.github.io/thermo-log/onecta`). Nothing needs to be hosted there: the sign-in window
+   catches the redirect before it is loaded.
+2. Paste the app's client ID and secret into the card and sign in.
+
+Daikin allows an app 200 requests a day, so the heat pump is read every 15 minutes while the Mac is
+awake. Daikin reports electricity in whole kWh. The app only reads: it never changes a setting.
 
 ## Protocol
 

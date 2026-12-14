@@ -1,14 +1,14 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>Thermo Log</title>
 <style>
 .viz-root{--da:#257de0;--db:#f47230}
 .viz-root{color-scheme:light;--page:#f9f9f9;--surface-1:#fff;--text-primary:#191919;--text-secondary:#666;
- --grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);--temp:#e0592a;--hum:#257de0;--wash:rgba(11,11,11,.05)}
+ --grid:#e7e7e7;--axis:#c2c2c2;--border:rgba(11,11,11,.10);--temp:#e0592a;--hum:#257de0;--lw:#8a4fd6;--wash:rgba(11,11,11,.05)}
 @media (prefers-color-scheme:dark){.viz-root{color-scheme:dark;--page:#0b0b0b;
  --surface-1:#191919;--text-primary:#efefef;--text-secondary:#9c9c9c;--grid:#303030;--axis:#474747;
- --border:rgba(255,255,255,.10);--temp:#f0703f;--hum:#338ced;--wash:rgba(255,255,255,.06)}}
+ --border:rgba(255,255,255,.10);--temp:#f0703f;--hum:#338ced;--lw:#a77ce8;--wash:rgba(255,255,255,.06)}}
 *{box-sizing:border-box}
 body{margin:0}
 .viz-root{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:var(--page);color:var(--text-primary);
@@ -42,6 +42,7 @@ input.name{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;border:
 .legend span{display:inline-flex;align-items:center;gap:6px}
 .sw{width:14px;height:8px;border-radius:2px;display:inline-block}
 svg{display:block;width:100%;height:auto;overflow:visible}
+.card svg{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
 svg text{font-size:11px;fill:var(--text-secondary);font-variant-numeric:tabular-nums}
 .tip{position:absolute;pointer-events:none;background:var(--surface-1);border:1px solid var(--border);border-radius:8px;
  padding:8px 10px;font-size:12px;box-shadow:0 4px 16px rgba(0,0,0,.12);display:none;min-width:150px;z-index:2}
@@ -90,6 +91,23 @@ input[type=date]{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;b
 .cmp-table td.d{font-weight:600}
 .cmp-table .sm{color:var(--text-secondary);font-size:12px}
 .foot{font-size:12px;color:var(--text-secondary);margin-top:8px;line-height:1.5}
+.tw{overflow-x:auto}
+.hp-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.hp-head .btns{display:flex;gap:8px}
+.hp-steps{font-size:13px;line-height:1.6;margin:8px 0 12px;padding-left:20px}
+.hp-steps code{font-size:12px;background:var(--wash);padding:1px 5px;border-radius:4px;user-select:all;-webkit-user-select:all}
+.hp-form{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hp-form input.name{width:260px}
+.hp-err{color:#e5484d;font-size:13px;margin-top:10px}
+.hp-tiles{margin:0}
+@media (max-width:600px){
+ .viz-root{padding:12px 12px max(24px,env(safe-area-inset-bottom))}
+ .tiles{grid-template-columns:1fr 1fr;gap:8px}
+ .tile{padding:10px 12px}.tile .v{font-size:22px}
+ .card{padding:12px}
+ input,select{font-size:16px!important}   /* smaller text makes iOS zoom in on focus */
+ th,td{padding:6px 5px}
+}
 </style></head>
 <body><div class="viz-root">
 <header>
@@ -113,11 +131,13 @@ input[type=date]{font:inherit;font-size:13px;padding:5px 8px;border-radius:8px;b
 </div>
 <div id="main"></div>
 <div class="foot">Bands are the sensor's own hourly minimum and maximum, downloaded from its memory (it keeps
- several months). The line is the readings this Mac took itself. Dew point uses the Magnus formula
+ several months). The line is the readings this <span class="host"></span> took itself. Dew point uses the Magnus formula
  (Alduchov &amp; Eskridge 1996). Battery is estimated from the coin cell's voltage (3.0 V full, 2.1 V empty).</div>
 </div>
 <script>
 const READINGS = __READINGS__, HISTORY = __HISTORY__, SENSORS = __SENSORS__, SETTINGS = __SETTINGS__;
+let heat = __HEATPUMP__;   // the Daikin heat pump, read by the Mac app (null where there is none)
+const HOST = SETTINGS.host || "Mac";   // the device showing this page
 const post = m => window.webkit?.messageHandlers?.thermolog?.postMessage(m);
 const RANGES = [["24h", 1], ["7d", 7], ["30d", 30], ["1y", 365], ["All", 0]];
 // The app loads this page without an origin, where localStorage throws: keep the range in memory then.
@@ -186,7 +206,7 @@ function controls() {
   $("sync").onclick = startSync;
   $("title").textContent = s ? s.name : "Thermo Log";
   $("sub").textContent = s ? (s.last_sync ? "History synced " + ago(parseT(s.last_sync)) : "History not synced yet")
-    : "Looking for your LYWSD03MMC… keep it near the Mac.";
+    : `Looking for your LYWSD03MMC… keep it near the ${HOST}.`;
 }
 
 // First and last day (YYYY-MM-DD) with any data for the selected sensor.
@@ -229,7 +249,7 @@ function data() {
 }
 
 // Lowest or highest value and when it happened: from the hourly history (somewhere in that hour)
-// or from this Mac's readings (an exact time). Ties go to the most recent.
+// or from this device's readings (an exact time). Ties go to the most recent.
 function extreme(hsRaw, rd, hk, rk, low) {
   let best = null;
   const better = v => best == null || (low ? v <= best.v : v >= best.v);
@@ -269,15 +289,8 @@ function tiles(rd, hs, hsRaw) {
 }
 const comfort = h => h < 30 ? "dry" : h <= 60 ? "comfortable" : h <= 70 ? "humid" : "very humid (mould risk)";
 
-// One chart: a min/max band from the sensor's history plus a line of this Mac's readings.
-function chart(id, title, note, hs, rd, lo, hi, line, fmt, unit, color, x0, x1) {
-  const W = Math.max(320, ($("main").clientWidth || 1000) - 34), H = 220, m = {l: 40, r: 10, t: 10, b: 24};
-  const pts = hs.flatMap(h => [h[lo], h[hi]]).concat(rd.map(r => r[line])).filter(v => v != null).map(v => +fmt(v));
-  const times = hs.map(h => +h.d).concat(rd.map(r => +r.d));
-  if (!times.length) return `<div class="card"><h2>${title}</h2><div class="empty">No data ${state.range === "day" ? "for this day" : "in this range yet"}.</div></div>`;
-  let ta = x0 || Math.min(...times), tb = x1 || Math.max(...times, Date.now());
-  if (tb - ta < 3600e3) ta = tb - 3600e3;
-  let ya = Math.min(...pts), yb = Math.max(...pts); const pad = Math.max(0.5, (yb - ya) * 0.1); ya -= pad; yb += pad;
+// Scales and grid of a time chart.
+function axes(ta, tb, ya, yb, W, H, m) {
   const X = t => m.l + (t - ta) / (tb - ta) * (W - m.l - m.r), Y = v => m.t + (1 - (v - ya) / (yb - ya)) * (H - m.t - m.b);
   // y ticks
   const step = [0.5, 1, 2, 5, 10, 20].find(s => (yb - ya) / s <= 6) || 50;
@@ -293,6 +306,19 @@ function chart(id, title, note, hs, rd, lo, hi, line, fmt, unit, color, x0, x1) 
     const d = new Date(t), lab = short ? d.toLocaleTimeString([], {hour: "2-digit", minute: "2-digit"}) : d.toLocaleDateString([], {month: "short", day: "numeric"});
     g += `<line x1="${X(t)}" x2="${X(t)}" y1="${H - m.b}" y2="${H - m.b + 4}" stroke="var(--axis)"/><text x="${X(t)}" y="${H - 6}" text-anchor="middle">${lab}</text>`;
   }
+  return {X, Y, g};
+}
+
+// One chart: a min/max band from the sensor's history plus a line of this device's readings.
+function chart(id, title, note, hs, rd, lo, hi, line, fmt, unit, color, x0, x1) {
+  const W = Math.max(320, ($("main").clientWidth || 1000) - 34), H = 220, m = {l: 40, r: 10, t: 10, b: 24};
+  const pts = hs.flatMap(h => [h[lo], h[hi]]).concat(rd.map(r => r[line])).filter(v => v != null).map(v => +fmt(v));
+  const times = hs.map(h => +h.d).concat(rd.map(r => +r.d));
+  if (!times.length) return `<div class="card"><h2>${title}</h2><div class="empty">No data ${state.range === "day" ? "for this day" : "in this range yet"}.</div></div>`;
+  let ta = x0 || Math.min(...times), tb = x1 || Math.max(...times, Date.now());
+  if (tb - ta < 3600e3) ta = tb - 3600e3;
+  let ya = Math.min(...pts), yb = Math.max(...pts); const pad = Math.max(0.5, (yb - ya) * 0.1); ya -= pad; yb += pad;
+  const {X, Y, g} = axes(ta, tb, ya, yb, W, H, m);
   // band, broken at gaps longer than a few steps
   const stepMs = hs.length > 1 ? Math.min(...hs.slice(1).map((h, i) => h.d - hs[i].d)) : 3600e3;
   let band = "", run = [];
@@ -324,7 +350,7 @@ function hover(id, hs, rd, lo, hi, line, f, unit) {
   const card = $(id); if (!card) return;
   const svg = card.querySelector("svg"), tip = card.querySelector(".tip"), cur = svg.querySelector(".cur");
   const ta = +svg.dataset.ta, tb = +svg.dataset.tb, l = +svg.dataset.l, r = +svg.dataset.r;
-  svg.onmousemove = e => {
+  svg.onpointermove = svg.onpointerdown = e => {
     const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * svg.viewBox.baseVal.width;
     const t = ta + (vx - l) / (r - l) * (tb - ta);
     const near = a => a.reduce((b, x) => !b || Math.abs(x.d - t) < Math.abs(b.d - t) ? x : b, null);
@@ -342,7 +368,7 @@ function hover(id, hs, rd, lo, hi, line, f, unit) {
     const cb = card.getBoundingClientRect(), px = x / svg.viewBox.baseVal.width * box.width + box.left - cb.left;
     tip.style.left = (px + 180 > cb.width ? px - 172 : px + 12) + "px"; tip.style.top = (box.top - cb.top + 10) + "px";
   };
-  svg.onmouseleave = () => { tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
+  svg.onpointerleave = e => { if (e.pointerType !== "mouse") return; tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
 }
 
 // ---- Compare two days ----
@@ -396,7 +422,7 @@ function cmpHover(id, A, B, lo, hi, line, f, unit) {
     if (h && Math.abs(h.o - o) <= 1800e3) return `<b>${f(h[lo])}–${f(h[hi])}</b> ${unit}`;
     return "–";
   };
-  svg.onmousemove = e => {
+  svg.onpointermove = svg.onpointerdown = e => {
     const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * svg.viewBox.baseVal.width;
     const o = Math.max(0, Math.min(864e5, (vx - l) / (r - l) * 864e5));
     const x = l + o / 864e5 * (r - l);
@@ -407,7 +433,7 @@ function cmpHover(id, A, B, lo, hi, line, f, unit) {
     const cb = card.getBoundingClientRect(), px = x / svg.viewBox.baseVal.width * box.width + box.left - cb.left;
     tip.style.left = (px + 180 > cb.width ? px - 172 : px + 12) + "px"; tip.style.top = (box.top - cb.top + 10) + "px";
   };
-  svg.onmouseleave = () => { tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
+  svg.onpointerleave = e => { if (e.pointerType !== "mouse") return; tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
 }
 let cmpCache = null;
 function compare() {
@@ -431,12 +457,12 @@ function compare() {
    <div class="cmp-pick">
     <label><i class="sw" style="background:var(--da)"></i><input type="date" id="cmpA" value="${state.cmpA}" min="${first}" max="${last}"></label>
     <label><i class="sw" style="background:var(--db)"></i><input type="date" id="cmpB" value="${state.cmpB}" min="${first}" max="${last}"></label>
-    <span class="sub">Solid line: this Mac's readings. Dashed line and band: the sensor's hourly min–max.</span>
+    <span class="sub">Solid line: this ${HOST}'s readings. Dashed line and band: the sensor's hourly min–max.</span>
    </div>
-   <table class="cmp-table"><tr><th></th><th class="n">${dl(state.cmpA)}</th><th class="n">${dl(state.cmpB)}</th><th class="n">Difference</th></tr>
+   <div class="tw"><table class="cmp-table"><tr><th></th><th class="n">${dl(state.cmpA)}</th><th class="n">${dl(state.cmpB)}</th><th class="n">Difference</th></tr>
     ${row("Lowest temperature", sa.tl, sb.tl, true)}${row("Highest temperature", sa.th, sb.th, true)}${row("Average temperature", sa.ta, sb.ta, true, true)}
     ${row("Lowest humidity", sa.hl, sb.hl, false)}${row("Highest humidity", sa.hh, sb.hh, false)}${row("Average humidity", sa.ha, sb.ha, false, true)}
-   </table></div>`
+   </table></div></div>`
    + cmpChart("cmpT", "Temperature, by time of day", A, B, "tmin", "tmax", "temp", v => +toU(v).toFixed(1), uLabel())
    + cmpChart("cmpH", "Humidity, by time of day", A, B, "hmin", "hmax", "hum", v => v, "%");
 }
@@ -455,18 +481,237 @@ function daily(hs0) {
   }
   const keys = Object.keys(by).sort().reverse().slice(0, 21);
   if (!keys.length) return "";
-  return `<div class="card"><h2>Daily summary</h2><div class="note">From the sensor's hourly history, newest first.</div><table>
+  return `<div class="card"><h2>Daily summary</h2><div class="note">From the sensor's hourly history, newest first.</div><div class="tw"><table>
    <tr><th>Day</th><th class="n">Temp min</th><th class="n">Temp max</th><th class="n">Humidity min</th><th class="n">Humidity max</th><th class="n">Hours</th></tr>
    ${keys.map(k => { const b = by[k]; return `<tr class="pick" data-day="${k}" title="Show this day"><td>${new Date(k + "T12:00:00").toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"})}</td>
     <td class="n">${fT(b.tmin)} ${uLabel()}</td><td class="n">${fT(b.tmax)} ${uLabel()}</td><td class="n">${b.hmin} %</td><td class="n">${b.hmax} %</td><td class="n">${b.n}</td></tr>`; }).join("")}
-  </table></div>`;
+  </table></div></div>`;
+}
+
+// ---- Heat pump (Daikin Onecta, read by the Mac app every 15 minutes) ----
+const fC = c => c == null ? "–" : fT(c, Number.isInteger(c) && state.unit === "C" ? 0 : 1);
+const kwh = r => (r.heating_kwh || 0) + (r.cooling_kwh || 0) + (r.dhw_kwh || 0);
+function heatRange() {
+  if (state.range === "day") return [+dayStart(state.day), +dayStart(addDays(state.day, 1))];
+  const days = RANGES.find(r => r[0] === state.range)[1];
+  return [days ? Date.now() - days * 864e5 : 0, Date.now()];
+}
+// Average room temperature per day (YYYY-MM-DD), from the sensor's hourly history, else from readings.
+function roomByDay() {
+  const by = {};
+  const add = (k, v) => { const b = by[k] ||= {s: 0, n: 0}; b.s += v; b.n++; };
+  for (const h of HISTORY) if (h.s === state.sensor && h.tmin != null) add(h.t.slice(0, 10), (h.tmin + h.tmax) / 2);
+  for (const r of READINGS) if (r.s === state.sensor && r.temp != null && !HISTORY.length) add(r.t.slice(0, 10), r.temp);
+  return Object.fromEntries(Object.entries(by).map(([k, b]) => [k, b.s / b.n]));
+}
+function heatSetup() {
+  return `<div class="card" id="hp"><h2>Heat pump</h2>
+   <div class="note">Connect a Daikin heat pump (an Altherma with the Onecta app) to log its temperatures and energy use next to the room temperature.
+    Thermo Log only reads from the heat pump and changes none of its settings.</div>
+   <ol class="hp-steps">
+    <li>Go to <b>developer.cloud.daikineurope.com</b>, sign in with your Daikin (Onecta) account and create an app.</li>
+    <li>Give it this redirect URI: <code>${esc(heat.redirect)}</code>. Nothing is hosted there: the sign-in window stops before it gets there.</li>
+    <li>Paste the app's client ID and secret below, then sign in in the window that opens.</li>
+   </ol>
+   <div class="hp-form">
+    <input class="name" id="hpId" placeholder="Client ID" value="${esc(heat.client_id)}" autocomplete="off">
+    <input class="name" id="hpSecret" type="password" placeholder="${heat.configured ? "Client secret (saved)" : "Client secret"}" autocomplete="off">
+    <button class="btn" id="hpGo">Sign in with Daikin</button>
+   </div>
+   <details class="foot"><summary>Use a different redirect URI</summary><input class="name" id="hpRedir" style="width:100%;max-width:420px" value="${esc(heat.redirect)}"></details>
+   ${heat.error ? `<div class="hp-err">${esc(heat.error)}</div>` : ""}</div>`;
+}
+function heatCard() {
+  if (!heat) return "";
+  if (!heat.signed_in) return heatSetup();
+  const rows = heat.rows.filter(r => r.time).map(r => ({...r, d: parseT(r.time)})), cur = rows[rows.length - 1];
+  const slotsToday = heat.slots.filter(r => r.time.startsWith(today));
+  const dayToday = heat.daily.find(r => r.date === today);
+  const eToday = dayToday ? kwh(dayToday) : slotsToday.length ? slotsToday.reduce((a, r) => a + kwh(r), 0) : null;
+  const seen = heat.last_ok ? "Read " + ago(parseT(heat.last_ok)) + " from the Daikin cloud" : "Waiting for the first reading…";
+  const left = heat.remaining != null ? ` · ${heat.remaining} cloud reads left today` : "";
+  // Room-thermostat control has a room setpoint; weather-dependent control only an offset to the curve.
+  const curve = cur && cur.room_setpoint == null && cur.lw_setpoint == null;
+  const sp = !cur ? "–" : cur.room_setpoint != null ? fC(cur.room_setpoint) : cur.lw_setpoint != null ? fC(cur.lw_setpoint)
+    : cur.lw_offset != null ? (cur.lw_offset > 0 ? "+" : cur.lw_offset < 0 ? "−" : "±") + Math.abs(cur.lw_offset) : "–";
+  const spNote = !cur ? "" : cur.room_setpoint != null ? "room setpoint" : cur.lw_setpoint != null ? "leaving water setpoint" : "offset to the weather curve";
+  const [ta, tb] = heatRange();
+  const {rd, hs} = state.sensor ? slice(ta, tb) : {rd: [], hs: []};
+  const room = (hs.length ? hs.map(h => ({d: h.d, v: (h.tmin + h.tmax) / 2})) : rd.map(r => ({d: r.d, v: r.temp})));
+  const inR = rows.filter(r => +r.d >= ta && +r.d <= tb);
+  const series = [
+    {name: SENSORS.find(x => x.id === state.sensor)?.name || "Room", color: "var(--temp)", pts: room},
+    {name: "Outdoor", color: "var(--hum)", pts: inR.map(r => ({d: r.d, v: r.outdoor}))},
+    {name: "Leaving water", color: "var(--lw)", pts: inR.map(r => ({d: r.d, v: r.leaving_water}))}];
+  if (inR.some(r => r.tank != null)) series.push({name: "Hot water tank", color: "var(--axis)", pts: inR.map(r => ({d: r.d, v: r.tank}))});
+  heatCache = series;
+  return `<div class="card" id="hp"><div class="hp-head"><div><h2>Heat pump</h2><div class="note" style="margin:0">${seen}${left}</div></div>
+    <div class="btns"><button class="btn" id="hpRead">Read now</button><button class="btn" id="hpOut">Sign out</button></div></div>
+    <div class="tiles hp-tiles">
+     <div class="tile"><div class="k">Outdoor</div><div class="v">${fC(cur?.outdoor)} <small>${uLabel()}</small></div><div class="d">at the outdoor unit</div></div>
+     <div class="tile"><div class="k">Leaving water</div><div class="v">${fC(cur?.leaving_water)} <small>${uLabel()}</small></div><div class="d">${cur ? (cur.on === "on" ? esc(cur.mode || "on") : "space heating off") : ""}</div></div>
+     <div class="tile"><div class="k">Setpoint</div><div class="v">${sp} ${curve || sp === "–" ? "" : `<small>${uLabel()}</small>`}</div><div class="d">${esc(spNote)}</div></div>
+     ${rows.some(r => r.tank != null) ? "" : "<!--"}<div class="tile"><div class="k">Hot water</div><div class="v">${fC(cur?.tank)} <small>${uLabel()}</small></div><div class="d">${cur?.tank_setpoint != null ? "setpoint " + fC(cur.tank_setpoint) + " " + uLabel() : ""}${cur?.tank_on === "off" ? " · off" : ""}</div></div>${rows.some(r => r.tank != null) ? "" : "-->"}
+     <div class="tile"><div class="k">Energy today</div><div class="v">${eToday ?? "–"} <small>kWh</small></div><div class="d">electricity, so far</div></div>
+    </div>${heat.error ? `<div class="hp-err">${esc(heat.error)}</div>` : ""}${cur?.error === "yes" ? `<div class="hp-err">The heat pump reports an error. Check the Onecta app.</div>` : ""}</div>`
+   + lineChart("hpT", "Room, outdoor and water temperatures", uLabel() + ". The heat pump's values are read every 15 minutes while this " + HOST + " is awake.", series, ta, tb)
+   + energy()
+   + monthly();
+}
+let heatCache = null;
+
+// Several temperature lines on one time axis.
+function lineChart(id, title, note, series, ta, tb) {
+  const W = Math.max(320, ($("main").clientWidth || 1000) - 34), H = 240, m = {l: 40, r: 10, t: 10, b: 24};
+  const vals = series.flatMap(s => s.pts.filter(p => p.v != null).map(p => toU(p.v)));
+  const legend = `<div class="legend">${series.map(s => `<span><i class="sw" style="background:${s.color};height:2px"></i>${esc(s.name)}</span>`).join("")}</div>`;
+  if (!vals.length) return `<div class="card"><h2>${title}</h2>${legend}<div class="empty">No heat pump readings ${state.range === "day" ? "for this day" : "in this range yet"}.</div></div>`;
+  const times = series.flatMap(s => s.pts.map(p => +p.d));
+  if (!ta) ta = Math.min(...times);
+  let ya = Math.min(...vals), yb = Math.max(...vals); const pad = Math.max(0.5, (yb - ya) * 0.06); ya -= pad; yb += pad;
+  const {X, Y, g} = axes(ta, tb, ya, yb, W, H, m);
+  const lines = series.map(s => {
+    let d = "", prev = null;
+    for (const p of s.pts) {
+      if (p.v == null) { prev = null; continue; }
+      d += `${!prev || p.d - prev > 3 * 3600e3 ? "M" : "L"}${X(+p.d).toFixed(1)},${Y(toU(p.v)).toFixed(1)}`; prev = p.d;
+    }
+    return `<path d="${d}" fill="none" stroke="${s.color}" stroke-width="1.8" stroke-linejoin="round"/>`;
+  }).join("");
+  return `<div class="card" id="${id}"><h2>${title}</h2><div class="note">${note}</div>${legend}
+   <svg viewBox="0 0 ${W} ${H}" data-ta="${ta}" data-tb="${tb}" data-l="${m.l}" data-r="${W - m.r}">${g}${lines}
+    <line class="cur" y1="${m.t}" y2="${H - m.b}" stroke="var(--axis)" visibility="hidden"/></svg><div class="tip"></div></div>`;
+}
+function lineHover(id, series) {
+  const card = $(id); if (!card) return;
+  const svg = card.querySelector("svg"), tip = card.querySelector(".tip"), cur = svg?.querySelector(".cur");
+  if (!cur) return;
+  const ta = +svg.dataset.ta, tb = +svg.dataset.tb, l = +svg.dataset.l, r = +svg.dataset.r;
+  svg.onpointermove = svg.onpointerdown = e => {
+    const box = svg.getBoundingClientRect(), vx = (e.clientX - box.left) / box.width * svg.viewBox.baseVal.width;
+    const t = ta + (vx - l) / (r - l) * (tb - ta);
+    const near = series.map(s => [s, s.pts.reduce((b, p) => p.v != null && (!b || Math.abs(p.d - t) < Math.abs(b.d - t)) ? p : b, null)])
+      .filter(([, p]) => p && Math.abs(p.d - t) < 3 * 3600e3);
+    if (!near.length) { tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); return; }
+    const x = l + (t - ta) / (tb - ta) * (r - l);
+    cur.setAttribute("x1", x); cur.setAttribute("x2", x); cur.setAttribute("visibility", "visible");
+    tip.innerHTML = `<div class="l">${new Date(t).toLocaleString([], {weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"})}</div>`
+      + near.map(([s, p]) => `<div><i class="sw" style="background:${s.color}"></i> ${esc(s.name)} <b>${fT(p.v)}</b> ${uLabel()}</div>`).join("");
+    tip.style.display = "block";
+    const cb = card.getBoundingClientRect(), px = x / svg.viewBox.baseVal.width * box.width + box.left - cb.left;
+    tip.style.left = (px + 200 > cb.width ? px - 192 : px + 12) + "px"; tip.style.top = (box.top - cb.top + 10) + "px";
+  };
+  svg.onpointerleave = e => { if (e.pointerType !== "mouse") return; tip.style.display = "none"; cur.setAttribute("visibility", "hidden"); };
+}
+
+// Electricity per day, next to the room and outdoor averages. "Per °C" is heating energy divided by how much
+// warmer the room was than outside: it stays about the same from day to day unless the house or the
+// settings change, so a rising value means heat is being used less efficiently.
+function energy() {
+  const [ta] = heatRange(), from = ymd(new Date(Math.min(ta || 0, Date.now() - 13 * 864e5)));
+  const days = heat.daily.filter(r => r.date >= from && r.date <= today).sort((a, b) => a.date < b.date ? -1 : 1);
+  if (!days.length) return `<div class="card"><h2>Electricity per day</h2><div class="empty">No energy figures yet. Daikin reports them per day and per two hours.</div></div>`;
+  const room = roomByDay(), out = {};
+  for (const r of heat.rows) if (r.outdoor != null && r.time) { const k = r.time.slice(0, 10), b = out[k] ||= {s: 0, n: 0}; b.s += r.outdoor; b.n++; }
+  const W = Math.max(320, ($("main").clientWidth || 1000) - 34), H = 180, m = {l: 40, r: 10, t: 10, b: 24};
+  const top = Math.max(1, ...days.map(kwh)), step = [1, 2, 5, 10, 20, 50].find(s => top / s <= 5) || 100, yb = Math.ceil(top / step) * step;
+  const bw = (W - m.l - m.r) / days.length, Y = v => m.t + (1 - v / yb) * (H - m.t - m.b);
+  let g = "";
+  for (let v = 0; v <= yb; v += step) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  const every = Math.ceil(days.length / Math.max(1, Math.floor((W - m.l - m.r) / 60)));
+  days.forEach((r, i) => {
+    const x = m.l + i * bw + bw * 0.15, w = Math.max(1, bw * 0.7), dl = dayStart(r.date).toLocaleDateString([], {month: "short", day: "numeric"});
+    let y = Y(0);
+    for (const [k, c] of [["heating_kwh", "var(--temp)"], ["dhw_kwh", "var(--hum)"], ["cooling_kwh", "var(--lw)"]]) {
+      const v = r[k] || 0; if (!v) continue;
+      const h = Y(0) - Y(v); y -= h;   // stacked
+      g += `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}" opacity=".85"><title>${dl}: ${v} kWh ${k === "dhw_kwh" ? "hot water" : k.split("_")[0]}</title></rect>`;
+    }
+    if (i % every === 0) g += `<text x="${x + w / 2}" y="${H - 6}" text-anchor="middle">${dl}</text>`;
+  });
+  const avg = b => b ? b.s / b.n : null;
+  const rowsT = days.slice().reverse().map(r => {
+    const ri = room[r.date] ?? null, oa = avg(out[r.date]), diff = ri != null && oa != null ? ri - oa : null;
+    const per = diff > 1 && r.heating_kwh != null ? r.heating_kwh / (state.unit === "F" ? diff * 9 / 5 : diff) : null;
+    return `<tr class="pick" data-day="${r.date}" title="Show this day"><td>${dayStart(r.date).toLocaleDateString([], {weekday: "short", month: "short", day: "numeric"})}${r.date === today ? " (so far)" : ""}</td>
+     <td class="n">${r.heating_kwh ?? "–"}</td><td class="n">${r.dhw_kwh ?? "–"}</td><td class="n">${fT(ri)} ${uLabel()}</td><td class="n">${fT(oa)} ${uLabel()}</td>
+     <td class="n">${per == null ? "–" : per.toFixed(2)}</td></tr>`;
+  }).join("");
+  return `<div class="card" id="hpE"><h2>Electricity per day</h2><div class="note">kWh the heat pump used, as Daikin reports it (whole kWh).</div>
+   <div class="legend"><span><i class="sw" style="background:var(--temp)"></i>heating</span><span><i class="sw" style="background:var(--hum)"></i>hot water</span>${days.some(r => r.cooling_kwh) ? '<span><i class="sw" style="background:var(--lw)"></i>cooling</span>' : ""}</div>
+   <svg viewBox="0 0 ${W} ${H}">${g}</svg>
+   <div class="tw" style="margin-top:12px"><table><tr><th>Day</th><th class="n">Heating kWh</th><th class="n">Hot water kWh</th><th class="n">Room avg</th><th class="n">Outdoor avg</th>
+    <th class="n" title="Heating kWh divided by how much warmer the room was than outside">kWh per ${uLabel()}</th></tr>${rowsT}</table></div>
+   <div class="foot">kWh per ${uLabel()}: heating energy divided by how much warmer the room was than outside that day. It stays about the same from day to day
+    unless the house or the heat pump's settings change, so it shows whether a change helped. Outdoor averages come from this ${HOST}'s 15-minute readings.</div></div>`;
+}
+// Electricity per month, by heating season (July to June) so that whole winters line up.
+function monthly() {
+  const ms = (heat.monthly || []).filter(r => r.month);
+  if (!ms.length) return "";
+  const season = k => { const y = +k.slice(0, 4), m = +k.slice(5, 7); return m >= 7 ? y : y - 1; };   // season starting in July of y
+  const sName = y => `${y}/${String(y + 1).slice(2)}`;
+  const thisMonth = today.slice(0, 7), by = {};
+  for (const r of ms) (by[season(r.month)] ||= {})[r.month] = kwh(r);
+  const seasons = Object.keys(by).map(Number).sort().slice(-3);
+  const colors = seasons.length === 3 ? ["var(--axis)", "var(--da)", "var(--db)"] : ["var(--da)", "var(--db)"].slice(-seasons.length);
+  const order = [7, 8, 9, 10, 11, 12, 1, 2, 3, 4, 5, 6];
+  const key = (y, m) => `${m >= 7 ? y : y + 1}-${String(m).padStart(2, "0")}`;
+  const W = Math.max(320, ($("main").clientWidth || 1000) - 34), H = 200, m = {l: 44, r: 10, t: 10, b: 24};
+  const top = Math.max(1, ...seasons.flatMap(y => Object.values(by[y])));
+  const step = [10, 20, 50, 100, 200, 250, 500].find(s => top / s <= 5) || 1000, yb = Math.ceil(top / step) * step;
+  const Y = v => m.t + (1 - v / yb) * (H - m.t - m.b), gw = (W - m.l - m.r) / 12, bw = gw * 0.8 / seasons.length;
+  let g = "";
+  for (let v = 0; v <= yb; v += step) g += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--grid)"/><text x="${m.l - 6}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+  order.forEach((mo, i) => {
+    const x0 = m.l + i * gw + gw * 0.1;
+    seasons.forEach((y, j) => {
+      const k = key(y, mo), v = by[y][k];
+      if (v == null) return;
+      const part = k === thisMonth;
+      g += `<rect x="${x0 + j * bw}" y="${Y(v)}" width="${Math.max(1, bw - 1)}" height="${Y(0) - Y(v)}" fill="${colors[j]}" opacity="${part ? .45 : .9}"><title>${dayStart(k + "-01").toLocaleDateString([], {month: "long", year: "numeric"})}: ${v} kWh${part ? " so far" : ""}</title></rect>`;
+    });
+    g += `<text x="${m.l + i * gw + gw / 2}" y="${H - 6}" text-anchor="middle">${new Date(2000, mo - 1, 1).toLocaleDateString([], {month: "short"})}</text>`;
+  });
+  // Season totals; the current season also against the same complete months of the one before.
+  const done = k => k < thisMonth;
+  const rowsT = seasons.slice().reverse().map(y => {
+    const ks = Object.keys(by[y]), total = ks.reduce((a, k) => a + by[y][k], 0);
+    const cur = ks.includes(thisMonth) || season(thisMonth) === y;
+    let cmp = "–";
+    if (cur && by[y - 1]) {
+      const same = ks.filter(done).map(k => `${+k.slice(0, 4) - 1}${k.slice(4)}`);
+      const a = same.reduce((s, k) => s + (by[y - 1][k] ?? 0), 0), b = ks.filter(done).reduce((s, k) => s + by[y][k], 0);
+      if (a) cmp = `${b} vs ${a} kWh (${b <= a ? "−" : "+"}${Math.abs(Math.round((b - a) / a * 100))} %)`;
+    }
+    const first = ks.sort()[0], partial = !cur && !first.endsWith("-07")
+      ? ` (${new Date(2000, +first.slice(5, 7) - 1, 1).toLocaleDateString([], {month: "short"})}–Jun only)` : "";
+    return `<tr><td><i class="sw" style="background:${colors[seasons.indexOf(y)]}"></i> ${sName(y)}${cur ? " (so far)" : partial}</td><td class="n">${total.toLocaleString()} kWh</td><td class="n">${cmp}</td></tr>`;
+  }).join("");
+  return `<div class="card" id="hpM"><h2>Electricity per month</h2><div class="note">kWh by heating season, July to June, as Daikin reports it. The paler bar is the month so far.</div>
+   <div class="legend">${seasons.map((y, j) => `<span><i class="sw" style="background:${colors[j]}"></i>${sName(y)}</span>`).join("")}</div>
+   <svg viewBox="0 0 ${W} ${H}">${g}</svg>
+   <div class="tw" style="margin-top:12px"><table><tr><th>Season</th><th class="n">Total</th><th class="n">Complete months vs the season before</th></tr>${rowsT}</table></div>
+   <div class="foot">Mild or cold winters change these totals a lot. kWh per ${uLabel()} above corrects for the weather, but only for days this ${HOST} logged.</div></div>`;
+}
+function wireHeat() {
+  if (!heat) return;
+  const go = $("hpGo");
+  if (go) go.onclick = () => {
+    post({action: "hpSignIn", id: $("hpId").value, secret: $("hpSecret").value, redirect: $("hpRedir").value});
+    go.disabled = true; go.innerHTML = '<span class="spin"></span>Waiting for Daikin sign-in…';
+  };
+  if ($("hpRead")) $("hpRead").onclick = () => { post({action: "hpRead"}); $("hpRead").disabled = true; $("hpRead").innerHTML = '<span class="spin"></span>Reading…'; };
+  if ($("hpOut")) $("hpOut").onclick = () => post({action: "hpSignOut"});
+  if (heatCache) lineHover("hpT", heatCache);
 }
 
 function render() {
   controls();
   if (!state.sensor) {
     $("main").innerHTML = `<div class="card"><div class="empty">No sensor yet. Thermo Log adopts the first LYWSD03MMC it finds nearby;
-      bring it close to the Mac. More sensors can be added from the menu bar: Sensors.</div></div>`;
+      bring it close to the ${HOST}.${HOST === "Mac" ? " More sensors can be added from the menu bar: Sensors." : ""}</div></div>` + heatCard();
+    wireHeat();
     return;
   }
   const {rd, hs, hsRaw, from, to, days} = data();
@@ -476,12 +721,14 @@ function render() {
   $("main").innerHTML = tiles(rd, hs, hsRaw)
     + chart("ct", "Temperature", uLabel(), hs, rd2, "tmin", "tmax", "temp", fTemp, uLabel(), "var(--temp)", days ? from : 0, to)
     + chart("ch", "Humidity", "% relative humidity", hs, rd2, "hmin", "hmax", "hum", fHum, "%", "var(--hum)", days ? from : 0, to)
+    + heatCard()
     + compare()
     + daily();
   hover("ct", hs, rd2, "tmin", "tmax", "temp", v => fT(v), uLabel());
   hover("ch", hs, rd2, "hmin", "hmax", "hum", v => v, "%");
   document.querySelectorAll(".tile.go, tr.pick").forEach(t => t.onclick = () => { goDay(t.dataset.day); scrollTo(0, 0); });
   wireCompare();
+  wireHeat();
 }
 
 // Called by the app
@@ -491,6 +738,10 @@ window.thermoLive = ev => {
   if (!last || parseT(ev.t) - parseT(last.t) >= 55e3) READINGS.push({t: ev.t, s: ev.s, temp: ev.temp, hum: ev.hum, v: ev.v});
   // don't redraw under an open date picker or the rename field
   if (ev.s === state.sensor && !(document.activeElement?.tagName === "INPUT" && document.activeElement.type !== "checkbox")) render();
+};
+window.thermoHeat = d => {
+  heat = d;
+  if (!(document.activeElement?.tagName === "INPUT" && document.activeElement.type !== "checkbox")) render();
 };
 // History sync progress, one entry per sensor
 const syncs = {};
@@ -522,11 +773,12 @@ function showSync(single) {
   bar.classList.toggle("ind", e.phase !== "downloading" || e.pct == null);
   fill.style.width = e.phase === "downloading" && e.pct != null ? e.pct + "%" : "";
   switch (e.phase) {
-    case "connecting": msg = "Connecting to the sensor…"; sub = "Keep it within a few metres of the Mac."; break;
+    case "connecting": msg = "Connecting to the sensor…"; sub = `Keep it within a few metres of the ${HOST}.`; break;
     case "clock": msg = "Starting the history download…"; break;
     case "downloading":
       msg = e.n ? `Downloading history… <b>${e.pct != null ? e.pct + " %" : ""}</b>` : "Waiting for the sensor's history…";
-      if (e.n) sub = `${e.n.toLocaleString()} hour${e.n === 1 ? "" : "s"} received` + (e.upto ? ", up to " + parseT(e.upto).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"}) : "")
+      const at = x => parseT(x).toLocaleString([], {month: "short", day: "numeric", hour: "2-digit", minute: "2-digit"});
+      if (e.n) sub = `${e.n.toLocaleString()} hour${e.n === 1 ? "" : "s"} received` + (e.back ? ", newest first, back to " + at(e.back) : e.upto ? ", up to " + at(e.upto) : "")
         + (e.pct != null && e.pct < 90 ? ". A first download can take several minutes." : "");
       break;
     case "done": msg = e.added ? `<b>Added ${e.added.toLocaleString()} hour${e.added === 1 ? "" : "s"} of history</b>` : "<b>History is up to date</b>";
@@ -539,6 +791,7 @@ function showSync(single) {
   $("sync-retry").onclick = startSync;
   box.classList.add("on");
 }
+document.querySelectorAll(".host").forEach(e => e.textContent = HOST);
 let resizeT; window.onresize = () => { clearTimeout(resizeT); resizeT = setTimeout(render, 150); };
 render();
 </script>

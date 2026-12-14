@@ -3,6 +3,7 @@ app/build/
 # personal data must never be committed
 *.csv
 config.json
+heatpump_last.json
 dashboard.html
 # personal Claude Code settings
 .claude/settings.local.json
